@@ -1,0 +1,6 @@
+{
+  "name": "rbf-detector",
+  "version": "1.0.0",
+  "description": "Real-time facial expression monitor that nudges you when you're making intense faces",
+  "private": true
+}

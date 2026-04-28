@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RBF Detector</title>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #242836;
+      --border: #2e3348;
+      --text: #e2e4ed;
+      --text-dim: #8b8fa3;
+      --accent: #6c5ce7;
+      --accent-glow: rgba(108, 92, 231, 0.3);
+      --danger: #ff6b6b;
+      --danger-glow: rgba(255, 107, 107, 0.3);
+      --warning: #ffa94d;
+      --success: #51cf66;
+      --radius: 12px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, var(--accent), #a855f7);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--surface2);
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+    }
+
+    .status-dot.active {
+      background: var(--success);
+      box-shadow: 0 0 8px rgba(81, 207, 102, 0.5);
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.alert {
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger-glow);
+      animation: pulse 0.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn:hover { background: var(--border); }
+
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn.primary:hover { background: #5a4bd6; }
+
+    .btn.danger {
+      background: rgba(255, 107, 107, 0.15);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 20px;
+      padding: 20px 24px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    .video-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .video-container {
+      position: relative;
+      background: var(--surface);
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 4/3;
+    }
+
+    .video-container.alert-active {
+      border-color: var(--danger);
+      box-shadow: 0 0 20px var(--danger-glow);
+    }
+
+    #webcam {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    #overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1);
+    }
+
+    .video-overlay-info {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .overlay-chip {
+      padding: 4px 10px;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(8px);
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .expression-alert-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 20px;
+      background: rgba(255, 107, 107, 0.9);
+      backdrop-filter: blur(8px);
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: white;
+      display: none;
+      animation: slideDown 0.3s ease;
+    }
+
+    @keyframes slideDown {
+      from { transform: translateX(-50%) translateY(-10px); opacity: 0; }
+      to { transform: translateX(-50%) translateY(0); opacity: 1; }
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-dim);
+      margin-bottom: 12px;
+    }
+
+    .expression-meters {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .meter {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .meter-label {
+      font-size: 13px;
+      width: 80px;
+      color: var(--text-dim);
+    }
+
+    .meter-bar-bg {
+      flex: 1;
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .meter-bar {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.15s ease;
+      width: 0%;
+    }
+
+    .meter-value {
+      font-size: 12px;
+      font-weight: 600;
+      width: 38px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter[data-type="negative"] .meter-bar { background: var(--danger); }
+    .meter[data-type="positive"] .meter-bar { background: var(--success); }
+    .meter[data-type="neutral"] .meter-bar { background: var(--accent); }
+    .meter[data-type="warning"] .meter-bar { background: var(--warning); }
+
+    .current-state {
+      text-align: center;
+      padding: 20px 0;
+    }
+
+    .state-emoji {
+      font-size: 48px;
+      margin-bottom: 8px;
+    }
+
+    .state-label {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .state-sublabel {
+      font-size: 13px;
+      color: var(--text-dim);
+      margin-top: 4px;
+    }
+
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 0;
+    }
+
+    .settings-row + .settings-row {
+      border-top: 1px solid var(--border);
+    }
+
+    .settings-label {
+      font-size: 13px;
+    }
+
+    .settings-value {
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    .slider-container {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100px;
+      height: 4px;
+      background: var(--surface2);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .bottom-section {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .tab {
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-dim);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab:hover { color: var(--text); }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .log-list {
+      max-height: 300px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .log-time {
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .log-expression {
+      font-weight: 600;
+    }
+
+    .log-intensity {
+      margin-left: auto;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .log-intensity.high {
+      background: rgba(255, 107, 107, 0.15);
+      color: var(--danger);
+    }
+
+    .log-intensity.medium {
+      background: rgba(255, 169, 77, 0.15);
+      color: var(--warning);
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .chart-card h3 {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .chart-canvas-wrap {
+      position: relative;
+      height: 200px;
+    }
+
+    .pattern-insights {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .insight-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      text-align: center;
+    }
+
+    .insight-value {
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .insight-label {
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .loading-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      gap: 16px;
+    }
+
+    .loading-spinner {
+      width: 48px;
+      height: 48px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loading-text {
+      font-size: 14px;
+      color: var(--text-dim);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px;
+      color: var(--text-dim);
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<div class="loading-screen" id="loadingScreen">
+  <div class="loading-spinner"></div>
+  <div class="loading-text" id="loadingText">Loading face detection models...</div>
+</div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">👀</div>
+    <span>RBF Detector</span>
+  </div>
+  <div class="status-badge">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Initializing...</span>
+  </div>
+  <div class="header-controls">
+    <button class="btn" id="btnTogglePause">Pause</button>
+    <button class="btn danger" id="btnClearLog">Clear Log</button>
+  </div>
+</header>
+
+<div class="main">
+  <!-- Video Feed -->
+  <div class="video-section">
+    <div class="video-container" id="videoContainer">
+      <video id="webcam" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
+      <div class="expression-alert-banner" id="alertBanner">Intense expression detected!</div>
+      <div class="video-overlay-info">
+        <div class="overlay-chip" id="fpsChip">-- FPS</div>
+        <div class="overlay-chip" id="detectionChip">No face</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <!-- Current State -->
+    <div class="card">
+      <div class="current-state">
+        <div class="state-emoji" id="stateEmoji">😶</div>
+        <div class="state-label" id="stateLabel">Waiting...</div>
+        <div class="state-sublabel" id="stateSublabel">Start your webcam to begin</div>
+      </div>
+    </div>
+
+    <!-- Expression Meters -->
+    <div class="card">
+      <div class="card-title">Live Expressions</div>
+      <div class="expression-meters" id="meters">
+        <div class="meter" data-type="negative" data-expr="angry">
+          <span class="meter-label">Angry</span>
+          <div class="meter-bar-bg"><div class="meter-bar" id="bar-angry"></div></div>
+          <span class="meter-value" id="val-angry">0%</span>
+        </div>
+        <div class="meter" data-type="negative" data-expr="disgusted">
+          <span class="meter-label">Disgusted</span>
+          <div class="meter-bar-bg"><div class="meter-bar" id="bar-disgusted"></div></div>
+          <span class="meter-value" id="val-disgusted">0%</span>
+        </div>
+        <div class="meter" data-type="warning" data-expr="sad">
+          <span class="meter-label">Sad</span>
+          <div class="meter-bar-bg"><div class="meter-bar" id="bar-sad"></div></div>
+          <span class="meter-value" id="val-sad">0%</span>
+        </div>
+        <div class="meter" data-type="warning" data-expr="fearful">
+          <span class="meter-label">Fearful</span>
+          <div class="meter-bar-bg"><div class="meter-bar" id="bar-fearful"></div></div>
+          <span class="meter-value" id="val-fearful">0%</span>
+        </div>
+        <div class="meter" data-type="positive" data-expr="happy">
+          <span class="meter-label">Happy</span>
+          <div class="meter-bar-bg"><div class="meter-bar" id="bar-happy"></div></div>
+          <span class="meter-value" id="val-happy">0%</span>
+        </div>
+        <div class="meter" data-type="neutral" data-expr="surprised">
+          <span class="meter-label">Surprised</span>
+          <div class="meter-bar-bg"><div class="meter-bar" id="bar-surprised"></div></div>
+          <span class="meter-value" id="val-surprised">0%</span>
+        </div>
+        <div class="meter" data-type="neutral" data-expr="neutral">
+          <span class="meter-label">Neutral</span>
+          <div class="meter-bar-bg"><div class="meter-bar" id="bar-neutral"></div></div>
+          <span class="meter-value" id="val-neutral">0%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div class="card">
+      <div class="card-title">Settings</div>
+      <div class="settings-row">
+        <span class="settings-label">Alert threshold</span>
+        <div class="slider-container">
+          <input type="range" id="thresholdSlider" min="20" max="80" value="45">
+          <span class="settings-value" id="thresholdValue">45%</span>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span class="settings-label">Sustained (sec)</span>
+        <div class="slider-container">
+          <input type="range" id="sustainSlider" min="1" max="10" value="3">
+          <span class="settings-value" id="sustainValue">3s</span>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span class="settings-label">Cooldown (sec)</span>
+        <div class="slider-container">
+          <input type="range" id="cooldownSlider" min="10" max="120" value="30">
+          <span class="settings-value" id="cooldownValue">30s</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Section -->
+  <div class="bottom-section">
+    <div class="tabs">
+      <div class="tab active" data-tab="log">Detection Log</div>
+      <div class="tab" data-tab="trends">Trends</div>
+      <div class="tab" data-tab="patterns">Patterns</div>
+    </div>
+
+    <div class="tab-content active" id="tab-log">
+      <div class="log-list" id="logList">
+        <div class="empty-state">No detections yet. The log will populate as expressions are detected.</div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-trends">
+      <div class="charts-grid">
+        <div class="chart-card">
+          <h3>Expression Intensity Over Time</h3>
+          <div class="chart-canvas-wrap">
+            <canvas id="timelineChart"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3>Negative Expression Frequency</h3>
+          <div class="chart-canvas-wrap">
+            <canvas id="frequencyChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-patterns">
+      <div class="pattern-insights" id="patternInsights">
+        <div class="insight-card">
+          <div class="insight-value" id="insightTotal">0</div>
+          <div class="insight-label">Total Detections</div>
+        </div>
+        <div class="insight-card">
+          <div class="insight-value" id="insightTopExpr">--</div>
+          <div class="insight-label">Most Common</div>
+        </div>
+        <div class="insight-card">
+          <div class="insight-value" id="insightAvgIntensity">--</div>
+          <div class="insight-label">Avg Intensity</div>
+        </div>
+      </div>
+      <div class="charts-grid" style="margin-top: 16px;">
+        <div class="chart-card">
+          <h3>Expression Distribution</h3>
+          <div class="chart-canvas-wrap">
+            <canvas id="distributionChart"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3>Detections by Time of Day</h3>
+          <div class="chart-canvas-wrap">
+            <canvas id="hourlyChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========================
+// State
+// ========================
+const state = {
+  isPaused: false,
+  isRunning: false,
+  lastNotification: 0,
+  negativeStart: null,
+  detectionLog: [],
+  timelineData: [],
+  expressionCounts: { angry: 0, disgusted: 0, sad: 0, fearful: 0 },
+  hourlyCounts: new Array(24).fill(0),
+  totalNegativeFrames: 0,
+  totalIntensity: 0,
+
+  // Settings
+  threshold: 45,
+  sustainSeconds: 3,
+  cooldownSeconds: 30,
+
+  // FPS tracking
+  frameCount: 0,
+  lastFpsTime: Date.now(),
+  fps: 0,
+};
+
+// Load saved history from localStorage
+try {
+  const saved = localStorage.getItem('rbf-detector-history');
+  if (saved) {
+    const data = JSON.parse(saved);
+    state.detectionLog = data.detectionLog || [];
+    state.expressionCounts = data.expressionCounts || state.expressionCounts;
+    state.hourlyCounts = data.hourlyCounts || state.hourlyCounts;
+    state.totalNegativeFrames = data.totalNegativeFrames || 0;
+    state.totalIntensity = data.totalIntensity || 0;
+  }
+} catch (e) { /* fresh start */ }
+
+function saveHistory() {
+  try {
+    localStorage.setItem('rbf-detector-history', JSON.stringify({
+      detectionLog: state.detectionLog.slice(-500), // keep last 500
+      expressionCounts: state.expressionCounts,
+      hourlyCounts: state.hourlyCounts,
+      totalNegativeFrames: state.totalNegativeFrames,
+      totalIntensity: state.totalIntensity,
+    }));
+  } catch (e) { /* storage full, ok */ }
+}
+
+// ========================
+// Expression config
+// ========================
+const NEGATIVE_EXPRESSIONS = ['angry', 'disgusted', 'sad', 'fearful'];
+const EXPRESSION_EMOJI = {
+  neutral: '😐',
+  happy: '😊',
+  sad: '😢',
+  angry: '😠',
+  fearful: '😨',
+  disgusted: '🤢',
+  surprised: '😮',
+};
+
+const EXPRESSION_LABELS = {
+  angry: 'Angry',
+  disgusted: 'Disgusted',
+  sad: 'Sad',
+  fearful: 'Fearful',
+  happy: 'Happy',
+  surprised: 'Surprised',
+  neutral: 'Neutral',
+};
+
+// ========================
+// DOM elements
+// ========================
+const $ = (sel) => document.querySelector(sel);
+const video = $('#webcam');
+const canvas = $('#overlay');
+const ctx = canvas.getContext('2d');
+
+// ========================
+// Settings handlers
+// ========================
+$('#thresholdSlider').addEventListener('input', (e) => {
+  state.threshold = parseInt(e.target.value);
+  $('#thresholdValue').textContent = state.threshold + '%';
+});
+
+$('#sustainSlider').addEventListener('input', (e) => {
+  state.sustainSeconds = parseInt(e.target.value);
+  $('#sustainValue').textContent = state.sustainSeconds + 's';
+});
+
+$('#cooldownSlider').addEventListener('input', (e) => {
+  state.cooldownSeconds = parseInt(e.target.value);
+  $('#cooldownValue').textContent = state.cooldownSeconds + 's';
+});
+
+// Tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+    tab.classList.add('active');
+    $(`#tab-${tab.dataset.tab}`).classList.add('active');
+    if (tab.dataset.tab === 'trends') updateTrendCharts();
+    if (tab.dataset.tab === 'patterns') updatePatternCharts();
+  });
+});
+
+// Pause/resume
+$('#btnTogglePause').addEventListener('click', () => {
+  state.isPaused = !state.isPaused;
+  $('#btnTogglePause').textContent = state.isPaused ? 'Resume' : 'Pause';
+  if (state.isPaused) {
+    $('#statusDot').className = 'status-dot';
+    $('#statusText').textContent = 'Paused';
+  } else {
+    $('#statusDot').className = 'status-dot active';
+    $('#statusText').textContent = 'Monitoring';
+  }
+});
+
+// Clear log
+$('#btnClearLog').addEventListener('click', () => {
+  state.detectionLog = [];
+  state.expressionCounts = { angry: 0, disgusted: 0, sad: 0, fearful: 0 };
+  state.hourlyCounts = new Array(24).fill(0);
+  state.totalNegativeFrames = 0;
+  state.totalIntensity = 0;
+  state.timelineData = [];
+  saveHistory();
+  renderLog();
+  updatePatternInsights();
+});
+
+// ========================
+// Notifications
+// ========================
+async function requestNotificationPermission() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    await Notification.requestPermission();
+  }
+}
+
+async function sendNotification(expression, intensity) {
+  const msg = `You've been looking ${expression} (${Math.round(intensity * 100)}% intensity) for ${state.sustainSeconds}+ seconds. Take a breath!`;
+
+  // Use browser Notification API (shows as macOS system notifications)
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('RBF Detector', {
+      body: msg,
+      icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">👀</text></svg>',
+      silent: false,
+    });
+  }
+
+  // Play a subtle audio tone as additional alert
+  try {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = 440;
+    gain.gain.value = 0.1;
+    osc.start();
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    osc.stop(audioCtx.currentTime + 0.5);
+  } catch (e) { /* audio not available */ }
+}
+
+// ========================
+// Charts
+// ========================
+let timelineChart, frequencyChart, distributionChart, hourlyChart;
+
+function initCharts() {
+  const chartDefaults = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { labels: { color: '#8b8fa3', font: { size: 11 } } },
+    },
+    scales: {
+      x: { ticks: { color: '#8b8fa3', font: { size: 10 } }, grid: { color: '#2e3348' } },
+      y: { ticks: { color: '#8b8fa3', font: { size: 10 } }, grid: { color: '#2e3348' } },
+    },
+  };
+
+  timelineChart = new Chart($('#timelineChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Angry', data: [], borderColor: '#ff6b6b', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+        { label: 'Disgusted', data: [], borderColor: '#ffa94d', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+        { label: 'Sad', data: [], borderColor: '#748ffc', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+        { label: 'Fearful', data: [], borderColor: '#cc5de8', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+      ],
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y, min: 0, max: 100 },
+      },
+      animation: false,
+    },
+  });
+
+  frequencyChart = new Chart($('#frequencyChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Angry', 'Disgusted', 'Sad', 'Fearful'],
+      datasets: [{
+        label: 'Detections',
+        data: [0, 0, 0, 0],
+        backgroundColor: ['#ff6b6b', '#ffa94d', '#748ffc', '#cc5de8'],
+        borderRadius: 6,
+      }],
+    },
+    options: { ...chartDefaults, plugins: { ...chartDefaults.plugins, legend: { display: false } } },
+  });
+
+  distributionChart = new Chart($('#distributionChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Angry', 'Disgusted', 'Sad', 'Fearful'],
+      datasets: [{
+        data: [0, 0, 0, 0],
+        backgroundColor: ['#ff6b6b', '#ffa94d', '#748ffc', '#cc5de8'],
+        borderWidth: 0,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'right', labels: { color: '#8b8fa3', font: { size: 11 }, padding: 12 } } },
+    },
+  });
+
+  hourlyChart = new Chart($('#hourlyChart'), {
+    type: 'bar',
+    data: {
+      labels: Array.from({ length: 24 }, (_, i) => `${i}:00`),
+      datasets: [{
+        label: 'Detections',
+        data: [...state.hourlyCounts],
+        backgroundColor: 'rgba(108, 92, 231, 0.5)',
+        borderColor: '#6c5ce7',
+        borderWidth: 1,
+        borderRadius: 3,
+      }],
+    },
+    options: { ...chartDefaults, plugins: { ...chartDefaults.plugins, legend: { display: false } } },
+  });
+}
+
+function updateTrendCharts() {
+  if (!timelineChart) return;
+
+  // Timeline: show last 60 data points
+  const recent = state.timelineData.slice(-60);
+  timelineChart.data.labels = recent.map(d => d.time);
+  timelineChart.data.datasets[0].data = recent.map(d => d.angry);
+  timelineChart.data.datasets[1].data = recent.map(d => d.disgusted);
+  timelineChart.data.datasets[2].data = recent.map(d => d.sad);
+  timelineChart.data.datasets[3].data = recent.map(d => d.fearful);
+  timelineChart.update('none');
+
+  // Frequency
+  frequencyChart.data.datasets[0].data = [
+    state.expressionCounts.angry,
+    state.expressionCounts.disgusted,
+    state.expressionCounts.sad,
+    state.expressionCounts.fearful,
+  ];
+  frequencyChart.update('none');
+}
+
+function updatePatternCharts() {
+  if (!distributionChart) return;
+
+  const counts = Object.values(state.expressionCounts);
+  distributionChart.data.datasets[0].data = counts;
+  distributionChart.update('none');
+
+  hourlyChart.data.datasets[0].data = [...state.hourlyCounts];
+  hourlyChart.update('none');
+
+  updatePatternInsights();
+}
+
+function updatePatternInsights() {
+  const total = Object.values(state.expressionCounts).reduce((a, b) => a + b, 0);
+  $('#insightTotal').textContent = total;
+
+  if (total > 0) {
+    const topExpr = Object.entries(state.expressionCounts).sort((a, b) => b[1] - a[1])[0];
+    $('#insightTopExpr').textContent = EXPRESSION_LABELS[topExpr[0]];
+    const avgIntensity = state.totalIntensity / state.totalNegativeFrames;
+    $('#insightAvgIntensity').textContent = Math.round(avgIntensity * 100) + '%';
+  }
+}
+
+// ========================
+// Log rendering
+// ========================
+function renderLog() {
+  const list = $('#logList');
+  if (state.detectionLog.length === 0) {
+    list.innerHTML = '<div class="empty-state">No detections yet. The log will populate as expressions are detected.</div>';
+    return;
+  }
+
+  // Show most recent first, limit to 100
+  const recent = state.detectionLog.slice(-100).reverse();
+  list.innerHTML = recent.map(entry => {
+    const intensityClass = entry.intensity > 0.7 ? 'high' : 'medium';
+    return `<div class="log-item">
+      <span class="log-time">${entry.time}</span>
+      <span>${EXPRESSION_EMOJI[entry.expression] || '😐'}</span>
+      <span class="log-expression">${EXPRESSION_LABELS[entry.expression] || entry.expression}</span>
+      <span class="log-intensity ${intensityClass}">${Math.round(entry.intensity * 100)}%</span>
+    </div>`;
+  }).join('');
+}
+
+// ========================
+// Face detection
+// ========================
+async function init() {
+  const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model';
+
+  try {
+    $('#loadingText').textContent = 'Loading face detection model...';
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+
+    $('#loadingText').textContent = 'Loading landmark model...';
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+
+    $('#loadingText').textContent = 'Loading expression model...';
+    await faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL);
+
+    $('#loadingText').textContent = 'Starting webcam...';
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+    });
+    video.srcObject = stream;
+
+    await new Promise(resolve => {
+      video.onloadedmetadata = () => {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        resolve();
+      };
+    });
+
+    await requestNotificationPermission();
+    initCharts();
+    renderLog();
+    updatePatternInsights();
+
+    $('#loadingScreen').style.display = 'none';
+    $('#statusDot').className = 'status-dot active';
+    $('#statusText').textContent = 'Monitoring';
+    state.isRunning = true;
+
+    detectLoop();
+  } catch (err) {
+    $('#loadingText').textContent = `Error: ${err.message}. Make sure you allow camera access.`;
+    console.error('Init error:', err);
+  }
+}
+
+async function detectLoop() {
+  if (!state.isRunning) return;
+
+  if (!state.isPaused) {
+    try {
+      const detections = await faceapi
+        .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+        .withFaceLandmarks()
+        .withFaceExpressions();
+
+      // FPS tracking
+      state.frameCount++;
+      const now = Date.now();
+      if (now - state.lastFpsTime >= 1000) {
+        state.fps = state.frameCount;
+        state.frameCount = 0;
+        state.lastFpsTime = now;
+        $('#fpsChip').textContent = `${state.fps} FPS`;
+      }
+
+      // Clear overlay
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (detections) {
+        $('#detectionChip').textContent = 'Face detected';
+        processDetection(detections);
+      } else {
+        $('#detectionChip').textContent = 'No face';
+        resetMeters();
+        state.negativeStart = null;
+        $('#alertBanner').style.display = 'none';
+        $('#videoContainer').classList.remove('alert-active');
+        $('#stateEmoji').textContent = '😶';
+        $('#stateLabel').textContent = 'No face detected';
+        $('#stateSublabel').textContent = 'Make sure your face is visible';
+      }
+    } catch (err) {
+      console.error('Detection error:', err);
+    }
+  }
+
+  requestAnimationFrame(detectLoop);
+}
+
+function processDetection(detection) {
+  const expressions = detection.expressions;
+  const landmarks = detection.landmarks;
+
+  // Draw landmarks
+  drawLandmarks(landmarks, detection.detection.box);
+
+  // Update meters
+  for (const [expr, value] of Object.entries(expressions)) {
+    const bar = $(`#bar-${expr}`);
+    const val = $(`#val-${expr}`);
+    if (bar && val) {
+      const pct = Math.round(value * 100);
+      bar.style.width = pct + '%';
+      val.textContent = pct + '%';
+    }
+  }
+
+  // Determine dominant expression
+  const sorted = Object.entries(expressions).sort((a, b) => b[1] - a[1]);
+  const [dominantExpr, dominantValue] = sorted[0];
+
+  $('#stateEmoji').textContent = EXPRESSION_EMOJI[dominantExpr] || '😐';
+  $('#stateLabel').textContent = EXPRESSION_LABELS[dominantExpr] || dominantExpr;
+  $('#stateSublabel').textContent = `${Math.round(dominantValue * 100)}% confidence`;
+
+  // Calculate total negative intensity
+  const negativeIntensity = NEGATIVE_EXPRESSIONS.reduce((sum, expr) => sum + (expressions[expr] || 0), 0);
+  const maxNegative = NEGATIVE_EXPRESSIONS.reduce((max, expr) =>
+    (expressions[expr] || 0) > (expressions[max] || 0) ? expr : max, 'angry');
+  const maxNegativeValue = expressions[maxNegative] || 0;
+
+  // Record timeline data (every ~1 second based on FPS)
+  if (state.frameCount === 0) {
+    const timeStr = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    state.timelineData.push({
+      time: timeStr,
+      angry: Math.round((expressions.angry || 0) * 100),
+      disgusted: Math.round((expressions.disgusted || 0) * 100),
+      sad: Math.round((expressions.sad || 0) * 100),
+      fearful: Math.round((expressions.fearful || 0) * 100),
+    });
+    if (state.timelineData.length > 300) state.timelineData.shift();
+  }
+
+  // Check threshold
+  const thresholdMet = maxNegativeValue >= (state.threshold / 100);
+
+  if (thresholdMet) {
+    const now = Date.now();
+
+    if (!state.negativeStart) {
+      state.negativeStart = now;
+    }
+
+    const sustained = (now - state.negativeStart) / 1000;
+
+    if (sustained >= state.sustainSeconds) {
+      // Show alert banner
+      $('#alertBanner').textContent = `${EXPRESSION_EMOJI[maxNegative]} ${EXPRESSION_LABELS[maxNegative]} expression detected! (${Math.round(maxNegativeValue * 100)}%)`;
+      $('#alertBanner').style.display = 'block';
+      $('#videoContainer').classList.add('alert-active');
+      $('#statusDot').className = 'status-dot alert';
+
+      // Log it
+      const timeStr = new Date().toLocaleTimeString('en-US', { hour12: false });
+      const alreadyLogged = state.detectionLog.length > 0 &&
+        (now - new Date(`1970-01-01T${state.detectionLog[state.detectionLog.length - 1].time}`).getTime()) < 3000;
+
+      if (!alreadyLogged) {
+        state.detectionLog.push({
+          time: timeStr,
+          expression: maxNegative,
+          intensity: maxNegativeValue,
+          timestamp: now,
+        });
+        state.expressionCounts[maxNegative] = (state.expressionCounts[maxNegative] || 0) + 1;
+        state.hourlyCounts[new Date().getHours()]++;
+        state.totalNegativeFrames++;
+        state.totalIntensity += maxNegativeValue;
+        renderLog();
+        saveHistory();
+      }
+
+      // Send notification (with cooldown)
+      if (now - state.lastNotification > state.cooldownSeconds * 1000) {
+        sendNotification(EXPRESSION_LABELS[maxNegative], maxNegativeValue);
+        state.lastNotification = now;
+      }
+    }
+  } else {
+    state.negativeStart = null;
+    $('#alertBanner').style.display = 'none';
+    $('#videoContainer').classList.remove('alert-active');
+    if (!state.isPaused) {
+      $('#statusDot').className = 'status-dot active';
+    }
+  }
+}
+
+function drawLandmarks(landmarks, box) {
+  const points = landmarks.positions;
+
+  // Draw face outline
+  ctx.strokeStyle = 'rgba(108, 92, 231, 0.6)';
+  ctx.lineWidth = 1.5;
+
+  // Jaw line (0-16)
+  ctx.beginPath();
+  for (let i = 0; i <= 16; i++) {
+    const p = points[i];
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.stroke();
+
+  // Eyebrows
+  const drawRegion = (start, end, color, close = false) => {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (let i = start; i <= end; i++) {
+      const p = points[i];
+      if (i === start) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    if (close) ctx.closePath();
+    ctx.stroke();
+  };
+
+  // Left eyebrow (17-21), Right eyebrow (22-26)
+  const browColor = 'rgba(255, 169, 77, 0.8)';
+  drawRegion(17, 21, browColor);
+  drawRegion(22, 26, browColor);
+
+  // Eyes (36-41, 42-47)
+  const eyeColor = 'rgba(116, 143, 252, 0.8)';
+  drawRegion(36, 41, eyeColor, true);
+  drawRegion(42, 47, eyeColor, true);
+
+  // Nose (27-35)
+  drawRegion(27, 35, 'rgba(81, 207, 102, 0.6)');
+
+  // Outer lips (48-59), Inner lips (60-67)
+  const lipColor = 'rgba(255, 107, 107, 0.8)';
+  drawRegion(48, 59, lipColor, true);
+  drawRegion(60, 67, lipColor, true);
+
+  // Key points as dots
+  ctx.fillStyle = 'rgba(108, 92, 231, 0.8)';
+  for (const p of points) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function resetMeters() {
+  const exprs = ['angry', 'disgusted', 'sad', 'fearful', 'happy', 'surprised', 'neutral'];
+  for (const expr of exprs) {
+    const bar = $(`#bar-${expr}`);
+    const val = $(`#val-${expr}`);
+    if (bar) bar.style.width = '0%';
+    if (val) val.textContent = '0%';
+  }
+}
+
+// Auto-update visible charts periodically
+setInterval(() => {
+  const activeTab = document.querySelector('.tab.active')?.dataset.tab;
+  if (activeTab === 'trends') updateTrendCharts();
+  if (activeTab === 'patterns') updatePatternCharts();
+}, 2000);
+
+// ========================
+// Start
+// ========================
+init();
+</script>
+</body>
+</html>
